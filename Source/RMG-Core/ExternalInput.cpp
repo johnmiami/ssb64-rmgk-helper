@@ -89,3 +89,31 @@ CORE_EXPORT void CoreApplySsb64HelperVideoSettings(void)
     for (const std::string& l : lines)
         out << l << "\n";
 }
+
+static std::atomic<int64_t> l_StartSince{ 0 };
+static std::atomic<int64_t> l_StartSeen{ 0 };
+
+static int64_t external_now_ms(void)
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// A held key repeats, letting go for an instant each time: a gap under
+// 200 ms still counts as held.
+CORE_EXPORT void CoreNoteLocalButtons(uint32_t value)
+{
+    if ((value & 0x0010u) == 0) // BUTTONS.START_BUTTON
+        return;
+    const int64_t now = external_now_ms();
+    if (now - l_StartSeen.load() > 200)
+        l_StartSince = now;
+    l_StartSeen = now;
+}
+
+CORE_EXPORT int CoreGetStartHeldMs(void)
+{
+    const int64_t now = external_now_ms();
+    if (now - l_StartSeen.load() > 200)
+        return 0;
+    return static_cast<int>(now - l_StartSince.load());
+}

@@ -83,6 +83,7 @@ class Ssb64Bridge : public QObject
     quintptr m_gameHandle = 0;   /* Windows: the game's HWND */
     QRect m_placed;
     QTimer m_follow;
+    bool m_leftByStart = false;
 };
 } // namespace UserInterface
 

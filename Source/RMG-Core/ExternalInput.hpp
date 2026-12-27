@@ -25,4 +25,9 @@ bool CoreGetExternalInput(int port, uint32_t& value);
 // SSB64 Online helper mode's video settings: no frame counter over the game.
 void CoreApplySsb64HelperVideoSettings(void);
 
+// The buttons the match last read for the local player (input plugin, every
+// read), and how long Start has been held in them (0 if it isn't).
+void CoreNoteLocalButtons(uint32_t value);
+int CoreGetStartHeldMs(void);
+
 #endif // CORE_EXTERNALINPUT_HPP

@@ -1580,6 +1580,8 @@ static void read_keys(int Control, BUTTONS* Keys, bool fireHotkeys)
         if (std::abs(static_cast<int>(ext.Y_AXIS)) > std::abs(static_cast<int>(Keys->Y_AXIS)))
             Keys->Y_AXIS = ext.Y_AXIS;
     }
+    if (Control == 0)
+        CoreNoteLocalButtons(Keys->Value);
 
     // NOTE: Kaillera netplay synchronization moved to PIF RAM level
     // (See kaillera_update_input() in mupen64plus-core/src/main/kaillera.c)

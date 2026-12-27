@@ -237,6 +237,9 @@ bool Ssb64Bridge::ensureLobby()
         send({{"ev", "room"}, {"data", state}});
     });
     connect(client, &LobbyClient::roomLeft, this, [this](QString reason) {
+        if (m_leftByStart)
+            reason = "start_held";
+        m_leftByStart = false;
         send({{"ev", "left"}, {"reason", reason}});
     });
     connect(client, &LobbyClient::matchBegin, this, [this](quint64 matchId, const QList<LobbyClient::LobbyMatchPeer>&) {
@@ -367,6 +370,16 @@ void Ssb64Bridge::showMatchWindow()
  * game window if that moves. */
 void Ssb64Bridge::followGameWindow()
 {
+    /* Start held 3 seconds (keyboard or controller): out of the match and
+     * the room, back to the game. A short press still pauses. */
+    if (!m_leftByStart && CoreGetStartHeldMs() >= 3000)
+    {
+        m_leftByStart = true;
+        bridgeLog("Start held 3 s: leaving the match");
+        if (ensureLobby())
+            m_window->rollbackLobbyDialog->bridgeLeave();
+    }
+
 #ifdef _WIN32
     if (m_gameHandle == 0)
         return;
