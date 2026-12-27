@@ -119,6 +119,13 @@ public:
     // MainWindow refreshes this on every open so the Create Room dropdown
     // reflects the user's latest ROM library.
     void setRomLibrary(const QMap<QString, CoreRomSettings>& roms);
+
+    // SSB64 Online helper mode (Ssb64Bridge): the lobby driven by the
+    // game's own screens, with this dialog never shown.
+    LobbyClient* bridgeClient() const { return m_client; }
+    void bridgeConnect(const QString& username);
+    void bridgeJoin(quint64 roomId) { tryJoinRoom(roomId, std::nullopt); }
+    void bridgeLeave() { onLeaveRoomClicked(); }
     // MainWindow's Settings action: the account menu's follows it.
     void setSettingsAction(const QAction* action) { m_settingsAction = action; }
     // Its Input Settings action: the gear under Add local player follows it.

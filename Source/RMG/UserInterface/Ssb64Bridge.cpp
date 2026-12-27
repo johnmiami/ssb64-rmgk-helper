@@ -1,0 +1,371 @@
+/*
+ * Rosalie's Mupen GUI - https://github.com/Rosalie241/RMG
+ *  Copyright (C) 2020-2025 Rosalie Wanders <rosalie@mailbox.org>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License version 3.
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "Ssb64Bridge.hpp"
+
+#include "MainWindow.hpp"
+#include "UserInterface/Dialog/Lobby/LobbyClient.hpp"
+#include "UserInterface/Dialog/Lobby/RollbackLobbyDialog.hpp"
+#include "UserInterface/Widget/RomBrowser/RomBrowserWidget.hpp"
+
+#include <RMG-Core/Callback.hpp>
+#include <RMG-Core/Settings.hpp>
+
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+
+using namespace UserInterface;
+using LobbyClient = UserInterface::Dialog::LobbyClient;
+
+namespace
+{
+const char* stateName(LobbyClient::ConnectionState s)
+{
+    switch (s)
+    {
+    case LobbyClient::ConnectionState::Disconnected:   return "disconnected";
+    case LobbyClient::ConnectionState::Connecting:     return "connecting";
+    case LobbyClient::ConnectionState::Authenticating: return "authenticating";
+    case LobbyClient::ConnectionState::Connected:      return "connected";
+    case LobbyClient::ConnectionState::Failed:         return "failed";
+    }
+    return "unknown";
+}
+
+void bridgeLog(const QString& line)
+{
+    CoreAddCallbackMessage(CoreDebugMessageType::Info, ("SSB64 bridge: " + line).toStdString());
+}
+
+/* RMG-Input's mapping kinds (RMG-Input/common.hpp InputType). */
+constexpr int kKey = -1, kPadButton = 0, kPadAxis = 1;
+
+struct Bind
+{
+    int type, data, extra;
+};
+
+struct Control
+{
+    SettingsID type, name, data, extra;
+    std::vector<Bind> binds;
+};
+
+#define SSB64_CONTROL(X) SettingsID::Input_##X##_InputType, SettingsID::Input_##X##_Name, SettingsID::Input_##X##_Data, SettingsID::Input_##X##_ExtraData
+
+/* SSB64 Online's own default layout (libultraship ControllerDefaultMappings),
+ * keys as SDL scancodes and the gamepad as SDL gamepad buttons and axes
+ * (extra 1: the axis's positive side), on the helper's controller 1:
+ * keyboard X/C = A/B, E/R = L/R, Z, Space = Start, arrows = C buttons,
+ * T/G/F/H = D-pad, W/A/S/D = stick; gamepad A/B, LB = L, right trigger = R,
+ * left trigger = Z, right stick = C buttons, left stick, D-pad. */
+void applyDefaultControls()
+{
+    const std::string section = "Rosalie's Mupen GUI - Input Plugin Profile 0";
+    const std::vector<Control> controls = {
+        { SSB64_CONTROL(A),                { { kKey, 27, 0 }, { kPadButton, 0, 0 } } },
+        { SSB64_CONTROL(B),                { { kKey, 6, 0 },  { kPadButton, 1, 0 } } },
+        { SSB64_CONTROL(Start),            { { kKey, 44, 0 }, { kPadButton, 6, 0 } } },
+        { SSB64_CONTROL(LeftShoulder),     { { kKey, 8, 0 },  { kPadButton, 9, 0 } } },
+        { SSB64_CONTROL(RightShoulder),    { { kKey, 21, 0 }, { kPadAxis, 5, 1 } } },
+        { SSB64_CONTROL(ZTrigger),         { { kKey, 29, 0 }, { kPadAxis, 4, 1 } } },
+        { SSB64_CONTROL(CButtonUp),        { { kKey, 82, 0 }, { kPadAxis, 3, 0 } } },
+        { SSB64_CONTROL(CButtonDown),      { { kKey, 81, 0 }, { kPadAxis, 3, 1 } } },
+        { SSB64_CONTROL(CButtonLeft),      { { kKey, 80, 0 }, { kPadAxis, 2, 0 } } },
+        { SSB64_CONTROL(CButtonRight),     { { kKey, 79, 0 }, { kPadAxis, 2, 1 } } },
+        { SSB64_CONTROL(DpadUp),           { { kKey, 23, 0 }, { kPadButton, 11, 0 } } },
+        { SSB64_CONTROL(DpadDown),         { { kKey, 10, 0 }, { kPadButton, 12, 0 } } },
+        { SSB64_CONTROL(DpadLeft),         { { kKey, 9, 0 },  { kPadButton, 13, 0 } } },
+        { SSB64_CONTROL(DpadRight),        { { kKey, 11, 0 }, { kPadButton, 14, 0 } } },
+        { SSB64_CONTROL(AnalogStickUp),    { { kKey, 26, 0 }, { kPadAxis, 1, 0 } } },
+        { SSB64_CONTROL(AnalogStickDown),  { { kKey, 22, 0 }, { kPadAxis, 1, 1 } } },
+        { SSB64_CONTROL(AnalogStickLeft),  { { kKey, 4, 0 },  { kPadAxis, 0, 0 } } },
+        { SSB64_CONTROL(AnalogStickRight), { { kKey, 7, 0 },  { kPadAxis, 0, 1 } } },
+    };
+
+    CoreSettingsSetValue(SettingsID::Input_PluggedIn, section, true);
+    CoreSettingsSetValue(SettingsID::Input_DeviceType, section, 1);    /* InputDeviceType::Automatic */
+    CoreSettingsSetValue(SettingsID::Input_DeviceName, section, std::string("Automatic"));
+    for (const Control& c : controls)
+    {
+        std::vector<int> types, data, extra;
+        std::vector<std::string> names;
+        for (const Bind& b : c.binds)
+        {
+            types.push_back(b.type);
+            data.push_back(b.data);
+            extra.push_back(b.extra);
+            names.push_back(std::string());
+        }
+        CoreSettingsSetValue(c.type, section, types);
+        CoreSettingsSetValue(c.name, section, names);
+        CoreSettingsSetValue(c.data, section, data);
+        CoreSettingsSetValue(c.extra, section, extra);
+    }
+}
+} // namespace
+
+Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_window(window)
+{
+    connect(&m_socket, &QTcpSocket::readyRead, this, &Ssb64Bridge::onReadyRead);
+    connect(&m_socket, &QTcpSocket::connected, this, [this]() {
+        bridgeLog("connected to the game");
+        send({{"ev", "hello"}});
+    });
+    // The game is this program's only reason to run: without it, quit.
+    connect(&m_socket, &QTcpSocket::disconnected, this, []() {
+        bridgeLog("the game closed the connection; quitting");
+        QCoreApplication::quit();
+    });
+    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
+        bridgeLog("socket error: " + m_socket.errorString());
+        if (m_socket.state() != QAbstractSocket::ConnectedState)
+            QCoreApplication::quit();
+    });
+
+    // The ROM browser scans the folder the game filled; the lobby wants its
+    // list (setRomLibrary) before it can tell which rooms this PC can join.
+    m_romWait.setInterval(250);
+    connect(&m_romWait, &QTimer::timeout, this, &Ssb64Bridge::tryStartLobby);
+    m_romWait.start();
+
+    m_socket.connectToHost(QStringLiteral("127.0.0.1"), port);
+}
+
+void Ssb64Bridge::onReadyRead()
+{
+    m_inbox += m_socket.readAll();
+    int nl;
+    while ((nl = m_inbox.indexOf('\n')) >= 0)
+    {
+        const QByteArray line = m_inbox.left(nl).trimmed();
+        m_inbox.remove(0, nl + 1);
+        if (line.isEmpty())
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(line);
+        if (!doc.isObject())
+        {
+            bridgeLog("unreadable command: " + QString::fromUtf8(line.left(200)));
+            continue;
+        }
+        handle(doc.object());
+    }
+}
+
+void Ssb64Bridge::send(const QJsonObject& ev)
+{
+    if (m_socket.state() != QAbstractSocket::ConnectedState)
+        return;
+    m_socket.write(QJsonDocument(ev).toJson(QJsonDocument::Compact) + '\n');
+}
+
+bool Ssb64Bridge::ensureLobby()
+{
+    m_window->ensureRollbackLobbyDialog();
+    Dialog::RollbackLobbyDialog* dialog = m_window->rollbackLobbyDialog;
+    if (dialog == nullptr)
+        return false;
+    if (m_lobbyWired)
+        return true;
+    m_lobbyWired = true;
+
+    LobbyClient* client = dialog->bridgeClient();
+    connect(client, &LobbyClient::stateChanged, this, [this](LobbyClient::ConnectionState s) {
+        send({{"ev", "state"}, {"state", stateName(s)}});
+    });
+    connect(client, &LobbyClient::helloFailed, this, [this](const QString& reason) {
+        send({{"ev", "hellofail"}, {"reason", reason}});
+    });
+    connect(client, &LobbyClient::connectError, this, [this](const QString& message) {
+        send({{"ev", "error"}, {"message", message}});
+    });
+    connect(client, &LobbyClient::roomListChanged, this, &Ssb64Bridge::sendRooms);
+    connect(client, &LobbyClient::roomJoinOk, this, [this](quint64 roomId) {
+        send({{"ev", "joinok"}, {"roomId", double(roomId)}});
+    });
+    connect(client, &LobbyClient::roomJoinFailed, this, [this](const QString& reason) {
+        send({{"ev", "joinfail"}, {"reason", reason}});
+    });
+    connect(client, &LobbyClient::roomStateChanged, this, [this](const QJsonObject& state) {
+        send({{"ev", "room"}, {"data", state}});
+    });
+    connect(client, &LobbyClient::roomLeft, this, [this](QString reason) {
+        send({{"ev", "left"}, {"reason", reason}});
+    });
+    connect(client, &LobbyClient::matchBegin, this, [this](quint64 matchId, const QList<LobbyClient::LobbyMatchPeer>&) {
+        send({{"ev", "match"}, {"state", "begin"}, {"matchId", double(matchId)}});
+    });
+    return true;
+}
+
+void Ssb64Bridge::tryStartLobby()
+{
+    if (m_window->ui_Widget_RomBrowser == nullptr)
+        return;
+    const QMap<QString, CoreRomSettings> roms = m_window->ui_Widget_RomBrowser->GetModelData();
+    if (roms.size() != m_romsSeen)
+    {
+        m_romsSeen = int(roms.size());
+        QJsonArray list;
+        for (auto it = roms.cbegin(); it != roms.cend(); ++it)
+        {
+            list.append(QJsonObject{
+                {"path", it.key()},
+                {"md5", QString::fromStdString(it.value().MD5).toUpper()},
+                {"name", QString::fromStdString(it.value().GoodName)},
+            });
+        }
+        send({{"ev", "roms"}, {"count", m_romsSeen}, {"roms", list}});
+        if (ensureLobby())
+            m_window->rollbackLobbyDialog->setRomLibrary(roms);
+    }
+    if (m_connectWanted && m_romsSeen > 0 && ensureLobby())
+    {
+        m_connectWanted = false;
+        bridgeLog("connecting to the lobby as " + m_username);
+        m_window->rollbackLobbyDialog->bridgeConnect(m_username);
+    }
+}
+
+void Ssb64Bridge::sendRooms()
+{
+    if (m_window->rollbackLobbyDialog == nullptr)
+        return;
+    LobbyClient* client = m_window->rollbackLobbyDialog->bridgeClient();
+    QJsonArray rooms;
+    for (const auto& r : client->rooms())
+    {
+        rooms.append(QJsonObject{
+            {"id", double(r.id)},
+            {"name", r.name},
+            {"hostId", double(r.hostId)},
+            {"hostName", r.hostName},
+            {"romName", r.romName},
+            {"romMd5", r.romMd5},
+            {"players", r.players},
+            {"maxPlayers", r.maxPlayers},
+            {"state", r.state},
+            {"hasPassword", r.hasPassword},
+            {"private", r.privateRoom},
+            {"lateJoin", r.lateJoin},
+        });
+    }
+    send({{"ev", "rooms"}, {"selfId", double(client->selfUserId())}, {"rooms", rooms}});
+}
+
+void Ssb64Bridge::handle(const QJsonObject& cmd)
+{
+    const QString name = cmd.value("cmd").toString();
+
+    if (name == "connect")
+    {
+        applyDefaultControls();
+        m_username = cmd.value("username").toString();
+        m_connectWanted = true;
+        tryStartLobby();
+    }
+    else if (name == "join")
+    {
+        if (ensureLobby())
+            m_window->rollbackLobbyDialog->bridgeJoin(static_cast<quint64>(cmd.value("roomId").toDouble()));
+    }
+    else if (name == "leave")
+    {
+        if (ensureLobby())
+            m_window->rollbackLobbyDialog->bridgeLeave();
+    }
+    else if (name == "window")
+    {
+        /* Windows: the game's own window (its HWND), followed exactly.
+         * Elsewhere: its rectangle on the screen. */
+        m_gameHandle = static_cast<quintptr>(cmd.value("hwnd").toDouble());
+        m_gameRect = QRect(cmd.value("x").toInt(), cmd.value("y").toInt(), cmd.value("w").toInt(), cmd.value("h").toInt());
+        if (m_window->isVisible())
+            showMatchWindow();
+    }
+    else if (name == "quit")
+    {
+        QCoreApplication::quit();
+    }
+    else bridgeLog("unknown command: " + name);
+}
+
+void Ssb64Bridge::showMatchWindow()
+{
+    m_window->setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    if (m_gameRect.isValid())
+        m_window->setGeometry(m_gameRect);
+    m_window->show();
+    m_window->raise();
+    m_window->activateWindow();
+    followGameWindow();
+    if (!m_follow.isActive())
+    {
+        m_follow.setInterval(200);
+        connect(&m_follow, &QTimer::timeout, this, &Ssb64Bridge::followGameWindow, Qt::UniqueConnection);
+        m_follow.start();
+    }
+}
+
+/* Over the game window's client area, in its physical pixels (whatever the
+ * display scaling), so the match is where the game was; it follows the
+ * game window if that moves. */
+void Ssb64Bridge::followGameWindow()
+{
+#ifdef _WIN32
+    if (m_gameHandle == 0)
+        return;
+    HWND game = reinterpret_cast<HWND>(m_gameHandle);
+    if (!IsWindow(game))
+        return;
+    RECT client;
+    POINT origin = { 0, 0 };
+    if (!GetClientRect(game, &client) || !ClientToScreen(game, &origin))
+        return;
+    const QRect want(origin.x, origin.y, client.right - client.left, client.bottom - client.top);
+    if (want == m_placed)
+        return;
+    m_placed = want;
+    SetWindowPos(reinterpret_cast<HWND>(m_window->winId()), HWND_TOPMOST, want.x(), want.y(), want.width(), want.height(),
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+#endif
+}
+
+void Ssb64Bridge::hideMatchWindow()
+{
+    m_follow.stop();
+    m_placed = QRect();
+    m_window->hide();
+#ifdef _WIN32
+    /* Back to the game: this program is in front, so it may hand that on. */
+    if (m_gameHandle != 0 && IsWindow(reinterpret_cast<HWND>(m_gameHandle)))
+        SetForegroundWindow(reinterpret_cast<HWND>(m_gameHandle));
+#endif
+}
+
+void Ssb64Bridge::notifyEmulationStarted()
+{
+    showMatchWindow();
+    send({{"ev", "match"}, {"state", "started"}});
+}
+
+void Ssb64Bridge::notifyEmulationFinished()
+{
+    hideMatchWindow();
+    send({{"ev", "match"}, {"state", "finished"}});
+}

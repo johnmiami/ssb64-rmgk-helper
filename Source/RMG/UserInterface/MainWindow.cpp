@@ -1,3 +1,4 @@
+#include "Ssb64Bridge.hpp"
 #include <QDateTime>
 /*
  * Rosalie's Mupen GUI - https://github.com/Rosalie241/RMG
@@ -6451,8 +6452,21 @@ void MainWindow::on_Action_Audio_ToggleVolumeMute(void)
     }
 }
 
+void MainWindow::EnableSsb64Helper(quint16 port)
+{
+#ifdef NETPLAY
+    this->ssb64Bridge = new Ssb64Bridge(this, port);
+#else
+    (void)port;
+#endif
+}
+
 void MainWindow::on_Emulation_Started(void)
 {
+#ifdef NETPLAY
+    if (this->ssb64Bridge != nullptr)
+        this->ssb64Bridge->notifyEmulationStarted();
+#endif
     this->controllerStartupNotice.dismiss();
     this->updateControllerConnectionNotice();
     this->ui_FocusPausedEmulation = false;
@@ -6478,6 +6492,10 @@ void MainWindow::on_Emulation_Started(void)
 
 void MainWindow::on_Emulation_Finished(bool ret, QString error)
 {
+#ifdef NETPLAY
+    if (this->ssb64Bridge != nullptr)
+        this->ssb64Bridge->notifyEmulationFinished();
+#endif
     // before another game can start: its start-up uses the settings too
     this->saveChangedVolume();
 

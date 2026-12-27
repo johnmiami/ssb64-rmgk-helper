@@ -325,6 +325,11 @@ int main(int argc, char **argv)
     sharedDataPathOption.setFlags(QCommandLineOption::HiddenFromHelp);
 #endif // PORTABLE_INSTALL
     QCommandLineOption debugMessagesOption({"d", "debug-messages"}, "Prints debug callback messages to stdout");
+    // SSB64 Online helper mode (UserInterface/Ssb64Bridge.hpp).
+    QCommandLineOption ssb64HelperOption("ssb64-helper", "SSB64 Online helper mode: the game's port on 127.0.0.1", "port");
+    QCommandLineOption ssb64RomDirOption("ssb64-rom-dir", "SSB64 Online helper mode: the folder of ROMs to play", "path");
+    ssb64HelperOption.setFlags(QCommandLineOption::HiddenFromHelp);
+    ssb64RomDirOption.setFlags(QCommandLineOption::HiddenFromHelp);
     QCommandLineOption fullscreenOption({"f", "fullscreen"}, "Launches ROM in fullscreen mode");
     QCommandLineOption noGuiOption({"n", "nogui"}, "Hides GUI elements (menubar, toolbar, statusbar)");
     QCommandLineOption quitAfterEmulationOption({"q", "quit-after-emulation"}, "Quits RMG when emulation has finished");
@@ -366,6 +371,8 @@ int main(int argc, char **argv)
     parser.addOption(sharedDataPathOption);
 #endif // PORTABLE_INSTALL
     parser.addOption(debugMessagesOption);
+    parser.addOption(ssb64HelperOption);
+    parser.addOption(ssb64RomDirOption);
     parser.addOption(fullscreenOption);
     parser.addOption(noGuiOption);
     parser.addOption(quitAfterEmulationOption);
@@ -487,8 +494,17 @@ int main(int argc, char **argv)
         }
 #endif
 
+        // SSB64 Online helper mode: the game's ROM folder is the library,
+        // and nothing shows until a match plays.
+        const bool ssb64Helper = parser.isSet(ssb64HelperOption);
+        if (ssb64Helper && parser.isSet(ssb64RomDirOption))
+        {
+            CoreSettingsSetValue(SettingsID::RomBrowser_Directory, parser.value(ssb64RomDirOption).toStdString());
+            CoreSettingsSetValue(SettingsID::RomBrowser_Recursive, false);
+        }
+
         // initialize window (a viewer window lists no ROMs)
-        if (window.Init(&app, !parser.isSet(noGuiOption), !args.empty() || streamViewer))
+        if (window.Init(&app, !parser.isSet(noGuiOption) && !ssb64Helper, !args.empty() || streamViewer))
         {
             windowInitialized = true;
             l_ForwardQtMessages = true;
@@ -506,8 +522,11 @@ int main(int argc, char **argv)
                 window.OpenROM(args.at(0), parser.value(diskOption), parser.isSet(fullscreenOption), parser.isSet(quitAfterEmulationOption), saveStateSlot);
             }
 
-            // show window
-            window.show();
+            // show window (a helper shows it for its matches only)
+            if (ssb64Helper)
+                window.EnableSsb64Helper(static_cast<quint16>(parser.value(ssb64HelperOption).toUInt()));
+            else
+                window.show();
 
             exitCode = app.exec();
             l_ForwardQtMessages = false;

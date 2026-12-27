@@ -145,6 +145,7 @@ if (NETPLAY)
         UserInterface/Dialog/Kaillera/KailleraOptionsDialog.cpp
         UserInterface/Dialog/Kaillera/KailleraP2PDialog.cpp
         UserInterface/Dialog/Kaillera/KailleraWaitingGamesDialog.cpp
+        UserInterface/Ssb64Bridge.cpp
         UserInterface/Dialog/Lobby/LobbyClient.cpp
         UserInterface/Dialog/Lobby/LobbyLastMile.cpp
         UserInterface/Dialog/Lobby/LobbyPingMemory.cpp

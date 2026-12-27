@@ -63,13 +63,20 @@ namespace UserInterface
 class StreamViewerClient;
 #endif // NETPLAY
 
+class Ssb64Bridge;
+
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
     Q_OBJECT
+    friend class Ssb64Bridge;
 
   public:
     MainWindow(void);
     ~MainWindow(void);
+
+    // SSB64 Online helper mode: driven by the game over 127.0.0.1:port
+    // (Ssb64Bridge), its windows hidden until a match plays. Call after Init.
+    void EnableSsb64Helper(quint16 port);
 
     bool Init(QApplication* app, bool showUI, bool launchROM);
     void OpenROM(QString file, QString disk, bool fullscreen, bool quitAfterEmulation, int stateSlot);
@@ -225,6 +232,7 @@ class MainWindow : public QMainWindow, private Ui::MainWindow
 #ifdef NETPLAY
     Dialog::NetplaySessionDialog* netplaySessionDialog = nullptr;
     Dialog::RollbackLobbyDialog* rollbackLobbyDialog = nullptr;
+    Ssb64Bridge* ssb64Bridge = nullptr;
     KailleraSessionManager* kailleraSessionManager = nullptr;
     bool ui_AutoStartNetplayOnStartupPending = false;
     bool ui_NetplayChatInputActive = false;

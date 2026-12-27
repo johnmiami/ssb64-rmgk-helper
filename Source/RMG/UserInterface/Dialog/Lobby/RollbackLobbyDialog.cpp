@@ -4237,6 +4237,11 @@ void RollbackLobbyDialog::rejoinLobby()
     m_client->disconnectFromServer(); // onClientStateChanged reconnects
 }
 
+void RollbackLobbyDialog::bridgeConnect(const QString& username)
+{
+    connectAs(username, LobbyConnectDialog::defaultServerUrl());
+}
+
 void RollbackLobbyDialog::connectAs(const QString& username, const QString& serverUrl)
 {
     m_username  = username;
