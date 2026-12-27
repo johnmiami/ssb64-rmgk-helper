@@ -8,6 +8,7 @@
  *  along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 #include "Ssb64Bridge.hpp"
+#include "OnScreenDisplay.hpp"
 
 #include "MainWindow.hpp"
 #include "UserInterface/Dialog/Lobby/LobbyClient.hpp"
@@ -127,6 +128,10 @@ void applyDefaultControls()
 Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_window(window)
 {
     connect(&m_socket, &QTcpSocket::readyRead, this, &Ssb64Bridge::onReadyRead);
+    /* Each switch of RMG-K's main widget (ROM list, blank, picture): the
+     * picture's crop again, and never the ROM list. */
+    if (m_window->ui_Widgets != nullptr)
+        connect(m_window->ui_Widgets, &QStackedWidget::currentChanged, this, [this](int) { cropPicture(); });
     connect(&m_socket, &QTcpSocket::connected, this, [this]() {
         // Every message at once, no Nagle batching.
         m_socket.setSocketOption(QAbstractSocket::LowDelayOption, 1);
@@ -359,6 +364,15 @@ void Ssb64Bridge::showMatchWindow()
     /* Not on top of everything: owned by the game window (below), it sits
      * just over the game and goes behind any window put over the game. */
     m_window->setWindowFlags(Qt::FramelessWindowHint | Qt::Tool);
+    /* Black behind everything, and no ROM list (cropPicture). */
+    m_window->setStyleSheet(QStringLiteral("QMainWindow, QStackedWidget { background: black; }"));
+    m_window->ui_Widget_Dummy->setAutoFillBackground(true);
+    {
+        QPalette black = m_window->ui_Widget_Dummy->palette();
+        black.setColor(QPalette::Window, Qt::black);
+        m_window->ui_Widget_Dummy->setPalette(black);
+    }
+    cropPicture();
     /* Only the picture: no menu, toolbar or status bar around it. */
     m_window->ui_ShowMenubar = false;
     m_window->ui_ShowToolbar = false;
@@ -441,7 +455,14 @@ void Ssb64Bridge::cropPicture()
 {
     QStackedWidget* area = m_window->ui_Widgets;
     QWidget* picture = area->currentWidget();
-    if (picture == nullptr || picture == m_window->ui_Widget_RomBrowser)
+    /* Never RMG-K's ROM list over the game: black (its blank widget) until
+     * the match's picture is up. */
+    if (picture == m_window->ui_Widget_RomBrowser)
+    {
+        area->setCurrentWidget(m_window->ui_Widget_Dummy);
+        picture = m_window->ui_Widget_Dummy;
+    }
+    if (picture == nullptr)
         return;
     const QSize size = area->size();
     if (size.isEmpty())
@@ -453,6 +474,8 @@ void Ssb64Bridge::cropPicture()
     const QRect want((size.width() - w) / 2, (size.height() - h) / 2, w, h);
     if (picture->geometry() != want)
         picture->setGeometry(want);
+    // RMG-K's messages and chat: inside the part that shows.
+    OnScreenDisplaySetVisibleScale(static_cast<float>(scale));
 }
 
 void Ssb64Bridge::hideMatchWindow()

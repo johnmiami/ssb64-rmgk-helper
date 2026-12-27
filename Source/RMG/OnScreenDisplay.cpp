@@ -104,6 +104,7 @@ static const float l_BaseFontSize    = 13.0f;
 // window, -1 when unknown). Both are written by the UI thread.
 static std::atomic<bool>  l_AlignToPicture = false;
 static std::atomic<float> l_PictureAspect  = -1.0f;
+static std::atomic<float> l_VisibleScale   = 1.0f;
 // The overlay's fonts, read when it starts: the messages' and chat's, and the
 // labels'. ImGui uses this memory without owning it.
 static std::vector<char> l_BundledFontData;
@@ -769,7 +770,13 @@ struct OnScreenDisplayArea
 static OnScreenDisplayArea OnScreenDisplayCenteredArea(float aspect)
 {
     const ImGuiIO& io = ImGui::GetIO();
-    OnScreenDisplayArea area{0.0f, 0.0f, io.DisplaySize.x, io.DisplaySize.y};
+    // Only the visible middle of the display (OnScreenDisplaySetVisibleScale).
+    const float scale = std::max(1.0f, l_VisibleScale.load(std::memory_order_relaxed));
+    const float shownW = io.DisplaySize.x / scale;
+    const float shownH = io.DisplaySize.y / scale;
+    const float shownX = (io.DisplaySize.x - shownW) * 0.5f;
+    const float shownY = (io.DisplaySize.y - shownH) * 0.5f;
+    OnScreenDisplayArea area{shownX, shownY, shownW, shownH};
     if (aspect <= 0.0f || area.width <= 0.0f || area.height <= 0.0f)
     {
         return area;
@@ -777,12 +784,12 @@ static OnScreenDisplayArea OnScreenDisplayCenteredArea(float aspect)
     if (area.width > area.height * aspect)
     {
         area.width = area.height * aspect;
-        area.x = (io.DisplaySize.x - area.width) * 0.5f;
+        area.x = shownX + (shownW - area.width) * 0.5f;
     }
     else
     {
         area.height = area.width / aspect;
-        area.y = (io.DisplaySize.y - area.height) * 0.5f;
+        area.y = shownY + (shownH - area.height) * 0.5f;
     }
     return area;
 }
@@ -1946,4 +1953,9 @@ void OnScreenDisplayPause(void)
 void OnScreenDisplayResume(void)
 {
     l_RenderingPaused = false;
+}
+
+void OnScreenDisplaySetVisibleScale(float scale)
+{
+    l_VisibleScale.store(scale >= 1.0f ? scale : 1.0f, std::memory_order_relaxed);
 }

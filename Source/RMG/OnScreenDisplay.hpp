@@ -34,6 +34,11 @@ void OnScreenDisplayLoadOverlayVisibility(void);
 // sets the display size for the OSD
 bool OnScreenDisplaySetDisplaySize(int width, int height);
 
+// SSB64 Online helper: the display is `scale` times bigger than the window
+// showing it (centered), so only its middle 1/scale is visible; messages,
+// chat and labels keep to that part. 1 for all of it.
+void OnScreenDisplaySetVisibleScale(float scale);
+
 // adds a message to the OSD message queue
 // (pass an empty string to clear queued system messages)
 void OnScreenDisplaySetMessage(std::string message);
