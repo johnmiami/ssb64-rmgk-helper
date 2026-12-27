@@ -4242,6 +4242,34 @@ void RollbackLobbyDialog::bridgeConnect(const QString& username)
     connectAs(username, LobbyConnectDialog::defaultServerUrl());
 }
 
+void RollbackLobbyDialog::bridgeCreate(const QString& name, const QString& romName, const QString& romMd5, int maxPlayers)
+{
+    if (m_client->state() != LobbyClient::ConnectionState::Connected || m_currentRoomId != 0)
+        return;
+    cancelPendingPingCheck();
+    m_lastRoomName = name;
+    m_bridgeCreateMd5 = romMd5;
+    m_client->createRoom(name, romName, romMd5, QString(), maxPlayers, 2, 7, 1, QString(), 0, false);
+}
+
+bool RollbackLobbyDialog::bridgeStart()
+{
+    refreshStartButton();
+    if (!m_startBtn || !m_startBtn->isEnabled())
+        return false;
+    m_startBtn->click();
+    return true;
+}
+
+bool RollbackLobbyDialog::bridgeCanStart(QString* why) const
+{
+    if (!m_startBtn)
+        return false;
+    if (why)
+        *why = m_startBtn->toolTip();
+    return m_startBtn->isEnabled();
+}
+
 void RollbackLobbyDialog::connectAs(const QString& username, const QString& serverUrl)
 {
     m_username  = username;
@@ -5890,6 +5918,9 @@ void RollbackLobbyDialog::onRoomCreated(quint64 roomId)
         m_createdRoomMd5 = m_createRoomDialog->romMd5();
         m_createRoomDialog->accept();
     }
+    else if (!m_bridgeCreateMd5.isEmpty())
+        m_createdRoomMd5 = m_bridgeCreateMd5; // made from the SSB64 Online game
+    m_bridgeCreateMd5.clear();
     enterRoom(roomId,
         QString("<i>%1</i>").arg(tr("Room created — waiting for players")));
 }

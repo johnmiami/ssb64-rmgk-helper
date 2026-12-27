@@ -128,6 +128,21 @@ void applyDefaultControls()
 Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_window(window)
 {
     connect(&m_socket, &QTcpSocket::readyRead, this, &Ssb64Bridge::onReadyRead);
+    /* Whether the host's Start can be pressed (it waits for players and for
+     * every path's ping), to the game when it changes. */
+    m_startWatch.setInterval(250);
+    connect(&m_startWatch, &QTimer::timeout, this, [this]() {
+        if (m_window->rollbackLobbyDialog == nullptr)
+            return;
+        QString why;
+        const bool ok = m_window->rollbackLobbyDialog->bridgeCanStart(&why);
+        if (ok == m_canStart && why == m_startWhy)
+            return;
+        m_canStart = ok;
+        m_startWhy = why;
+        send({{"ev", "canstart"}, {"ok", ok}, {"why", why}});
+    });
+    m_startWatch.start();
     /* Each switch of RMG-K's main widget (ROM list, blank, picture): the
      * picture's crop again, and never the ROM list. */
     if (m_window->ui_Widgets != nullptr)
@@ -241,6 +256,12 @@ bool Ssb64Bridge::ensureLobby()
     connect(client, &LobbyClient::roomJoinOk, this, [this](quint64 roomId) {
         send({{"ev", "joinok"}, {"roomId", double(roomId)}});
     });
+    connect(client, &LobbyClient::roomCreated, this, [this](quint64 roomId) {
+        send({{"ev", "created"}, {"roomId", double(roomId)}});
+    });
+    connect(client, &LobbyClient::roomCreateFailed, this, [this](const QString& reason) {
+        send({{"ev", "createfail"}, {"reason", reason}});
+    });
     connect(client, &LobbyClient::roomJoinFailed, this, [this](const QString& reason) {
         send({{"ev", "joinfail"}, {"reason", reason}});
     });
@@ -337,6 +358,21 @@ void Ssb64Bridge::handle(const QJsonObject& cmd)
     {
         if (ensureLobby())
             m_window->rollbackLobbyDialog->bridgeJoin(static_cast<quint64>(cmd.value("roomId").toDouble()));
+    }
+    else if (name == "create")
+    {
+        if (ensureLobby())
+            m_window->rollbackLobbyDialog->bridgeCreate(cmd.value("name").toString(), cmd.value("romName").toString(),
+                                                        cmd.value("md5").toString(), cmd.value("maxPlayers").toInt(2));
+    }
+    else if (name == "start")
+    {
+        if (ensureLobby() && !m_window->rollbackLobbyDialog->bridgeStart())
+        {
+            QString why;
+            m_window->rollbackLobbyDialog->bridgeCanStart(&why);
+            send({{"ev", "startfail"}, {"why", why}});
+        }
     }
     else if (name == "leave")
     {

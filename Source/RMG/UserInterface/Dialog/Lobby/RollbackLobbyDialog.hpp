@@ -126,6 +126,12 @@ public:
     void bridgeConnect(const QString& username);
     void bridgeJoin(quint64 roomId) { tryJoinRoom(roomId, std::nullopt); }
     void bridgeLeave() { onLeaveRoomClicked(); }
+    // SSB64 Online helper: a room made from the game (RMG-K's create form's
+    // defaults: 2 frames of delay, prediction 7, no password or limits), its
+    // Start, and whether Start can be pressed now (and if not, its reason).
+    void bridgeCreate(const QString& name, const QString& romName, const QString& romMd5, int maxPlayers);
+    bool bridgeStart();
+    bool bridgeCanStart(QString* why) const;
     // MainWindow's Settings action: the account menu's follows it.
     void setSettingsAction(const QAction* action) { m_settingsAction = action; }
     // Its Input Settings action: the gear under Add local player follows it.
@@ -339,6 +345,7 @@ private slots:
     void onPingCheckFinished(quint64 roomId, int pingMs, bool measured);
 
 private:
+    QString m_bridgeCreateMd5; // SSB64 Online helper: the room being made from the game
     void buildUi();
     QWidget* buildLobbyView();
     QWidget* buildMarquee();

@@ -86,6 +86,9 @@ class Ssb64Bridge : public QObject
     QTimer m_follow;
     bool m_leftByStart = false;
     int m_scene = -2;
+    QTimer m_startWatch;
+    bool m_canStart = false;
+    QString m_startWhy;
 };
 } // namespace UserInterface
 
