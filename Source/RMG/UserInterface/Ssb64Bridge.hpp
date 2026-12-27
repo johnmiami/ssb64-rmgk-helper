@@ -21,7 +21,7 @@
  *   game -> helper   {"cmd":"connect","username":"..."}
  *                    {"cmd":"join","roomId":N}     {"cmd":"leave"}
  *                    {"cmd":"window","hwnd":H,"x":X,"y":Y,"w":W,"h":H}
- *                    {"cmd":"quit"}
+ *                    {"cmd":"pad","v":BUTTONS}    {"cmd":"quit"}
  *   helper -> game   {"ev":"hello"} {"ev":"roms","count":N,"roms":[{path,md5,name}]}
  *                    {"ev":"state","state":"..."} {"ev":"hellofail","reason":"..."}
  *                    {"ev":"error","message":"..."}
@@ -29,6 +29,7 @@
  *                    {"ev":"joinok","roomId":N} {"ev":"joinfail","reason":"..."}
  *                    {"ev":"room","data":{...ROOM_STATE...}} {"ev":"left","reason":"..."}
  *                    {"ev":"match","state":"begin|started|finished"}
+ *                    {"ev":"notice","title":"...","text":"..."}  (an RMG-K message box)
  *
  * The lobby connection, ICE, the pre-match sync and the match are RMG-K's own
  * code, unchanged: this only calls into them and reports what they do. While
@@ -56,6 +57,8 @@ class Ssb64Bridge : public QObject
 
     void notifyEmulationStarted();
     void notifyEmulationFinished();
+
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void onReadyRead();

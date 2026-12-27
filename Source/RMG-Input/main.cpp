@@ -23,6 +23,7 @@
 #include <RMG-Core/m64p/api/m64p_common.h>
 #include <RMG-Core/m64p/api/m64p_plugin.h>
 #include <RMG-Core/m64p/api/m64p_custom.h>
+#include <RMG-Core/ExternalInput.hpp>
 #include <RMG-Core/m64p/api/m64p_types.h>
 
 #include <RMG-Core/SpeedLimiter.hpp>
@@ -50,6 +51,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -1563,6 +1565,21 @@ static void read_keys(int Control, BUTTONS* Keys, bool fireHotkeys)
 
     Keys->X_AXIS = ScaleUsbStickAxis(inputX, deadzone, n64Max);
     Keys->Y_AXIS = ScaleUsbStickAxis(inputY, deadzone, n64Max);
+
+    // SSB64 Online helper mode: the game's own read of this controller
+    // (every kind of controller, the player's own mapping), merged in:
+    // its buttons added, its stick when it leans further.
+    uint32_t external = 0;
+    if (CoreGetExternalInput(Control, external))
+    {
+        BUTTONS ext;
+        ext.Value = external;
+        Keys->Value |= (external & 0xFFFFu);
+        if (std::abs(static_cast<int>(ext.X_AXIS)) > std::abs(static_cast<int>(Keys->X_AXIS)))
+            Keys->X_AXIS = ext.X_AXIS;
+        if (std::abs(static_cast<int>(ext.Y_AXIS)) > std::abs(static_cast<int>(Keys->Y_AXIS)))
+            Keys->Y_AXIS = ext.Y_AXIS;
+    }
 
     // NOTE: Kaillera netplay synchronization moved to PIF RAM level
     // (See kaillera_update_input() in mupen64plus-core/src/main/kaillera.c)

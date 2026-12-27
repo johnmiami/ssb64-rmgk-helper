@@ -46,6 +46,7 @@ set(RMG_CORE_SOURCES
     Compression.cpp
     Library.cpp
     Netplay.cpp
+    ExternalInput.cpp
     Kaillera.cpp
     Plugins.cpp
     Version.cpp

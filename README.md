@@ -22,10 +22,18 @@ code is RMG-K's exactly, and the second commit holds every change:
   (the header lists every message), calls into RMG-K's lobby (connect, join,
   leave) and reports what it does. While a match plays, RMG-K's window sits
   frameless over the game's window.
+- `Source/RMG-Core/ExternalInput.{hpp,cpp}` (new): a controller state the
+  bridge hands in from the game (which reads every kind of controller, with
+  the player's own mapping), and the helper's video settings (no frame
+  counter).
+- `Source/RMG-Input/main.cpp`: merges that controller state into what the
+  plugin reads itself (the keyboard).
+- `mupen64plus-video-GLideN64/src/Config.cpp`: the frame counter off by
+  default (RMG-K's default is on).
 - `main.cpp`: the hidden options `--ssb64-helper <port>` and
   `--ssb64-rom-dir <path>`; in that mode nothing shows until a match plays.
-- `MainWindow.{hpp,cpp}`: starts the bridge, and tells it when a game starts
-  and ends.
+- `MainWindow.{hpp,cpp}`: starts the bridge, tells it when a game starts
+  and ends, and keeps the window the game window's size in helper mode.
 - `RollbackLobbyDialog.{hpp,cpp}`: four small public calls for the bridge
   (its lobby client, connect, join, leave).
 - `Source/RMG/CMakeLists.txt`: builds the bridge.

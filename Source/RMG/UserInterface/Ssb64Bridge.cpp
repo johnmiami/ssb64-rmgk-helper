@@ -16,6 +16,7 @@
 
 #include <RMG-Core/Callback.hpp>
 #include <RMG-Core/Settings.hpp>
+#include <RMG-Core/ExternalInput.hpp>
 
 #include <string>
 #include <vector>
@@ -25,7 +26,10 @@
 #include <windows.h>
 #endif
 
+#include <QApplication>
 #include <QCoreApplication>
+#include <QMessageBox>
+#include <QPointer>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -144,7 +148,35 @@ Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_
     connect(&m_romWait, &QTimer::timeout, this, &Ssb64Bridge::tryStartLobby);
     m_romWait.start();
 
+    // RMG-K's message boxes (room closed, kicked, ...) never show: their
+    // words go to the game, which says them in its own screens.
+    qApp->installEventFilter(this);
+
     m_socket.connectToHost(QStringLiteral("127.0.0.1"), port);
+}
+
+bool Ssb64Bridge::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Show)
+    {
+        if (QMessageBox* box = qobject_cast<QMessageBox*>(watched))
+        {
+            const QString text = box->text();
+            bridgeLog("message box (closed, sent to the game): " + box->windowTitle() + ": " + text);
+            send({{"ev", "notice"}, {"title", box->windowTitle()}, {"text", text}});
+            QPointer<QMessageBox> guard(box);
+            QTimer::singleShot(0, box, [guard]() {
+                if (guard == nullptr)
+                    return;
+                // Its default answer, as pressing Enter would give.
+                if (QAbstractButton* button = guard->defaultButton())
+                    button->click();
+                else
+                    guard->accept();
+            });
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 void Ssb64Bridge::onReadyRead()
@@ -272,9 +304,17 @@ void Ssb64Bridge::handle(const QJsonObject& cmd)
 {
     const QString name = cmd.value("cmd").toString();
 
-    if (name == "connect")
+    if (name == "pad")
+    {
+        // The game's read of its player-1 controller, as BUTTONS (see
+        // ExternalInput.hpp), for this PC's controller 1.
+        CoreSetExternalInput(0, static_cast<uint32_t>(cmd.value("v").toDouble()));
+    }
+    else if (name == "connect")
     {
         applyDefaultControls();
+        // No frame counter over the game.
+        CoreApplySsb64HelperVideoSettings();
         m_username = cmd.value("username").toString();
         m_connectWanted = true;
         tryStartLobby();
@@ -338,7 +378,11 @@ void Ssb64Bridge::followGameWindow()
     if (!GetClientRect(game, &client) || !ClientToScreen(game, &origin))
         return;
     const QRect want(origin.x, origin.y, client.right - client.left, client.bottom - client.top);
-    if (want == m_placed)
+    // Where this window really is: RMG-K may have moved or sized it since.
+    RECT own;
+    const HWND self = reinterpret_cast<HWND>(m_window->winId());
+    if (want == m_placed && GetWindowRect(self, &own) &&
+        QRect(own.left, own.top, own.right - own.left, own.bottom - own.top) == want)
         return;
     m_placed = want;
     SetWindowPos(reinterpret_cast<HWND>(m_window->winId()), HWND_TOPMOST, want.x(), want.y(), want.width(), want.height(),

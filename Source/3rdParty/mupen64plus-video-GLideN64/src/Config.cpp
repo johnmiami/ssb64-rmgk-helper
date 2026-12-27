@@ -144,7 +144,7 @@ void Config::resetToDefaults()
 	gammaCorrection.level = 2.0f;
 
 	onScreenDisplay.vis = 0;
-	onScreenDisplay.fps = 1;
+	onScreenDisplay.fps = 0;   // SSB64 Online helper: no frame counter over the game (RMG-K: 1)
 	onScreenDisplay.percent = 0;
 	onScreenDisplay.internalResolution = 0;
 	onScreenDisplay.renderingResolution = 0;

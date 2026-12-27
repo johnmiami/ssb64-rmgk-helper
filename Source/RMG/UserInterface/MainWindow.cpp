@@ -6956,6 +6956,12 @@ void MainWindow::on_VidExt_SetFullscreenMode(int width, int height, int bps, int
 
 void MainWindow::on_VidExt_ResizeWindow(int width, int height)
 {
+#ifdef NETPLAY
+    // SSB64 Online helper mode: the window is the game window's size
+    // (Ssb64Bridge), never the picture's.
+    if (this->ssb64Bridge != nullptr)
+        return;
+#endif
     // account for HiDPI scaling
     if (this->devicePixelRatio() != 1)
     {
