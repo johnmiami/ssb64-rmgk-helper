@@ -128,6 +128,8 @@ Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_
 {
     connect(&m_socket, &QTcpSocket::readyRead, this, &Ssb64Bridge::onReadyRead);
     connect(&m_socket, &QTcpSocket::connected, this, [this]() {
+        // Every message at once, no Nagle batching.
+        m_socket.setSocketOption(QAbstractSocket::LowDelayOption, 1);
         bridgeLog("connected to the game");
         send({{"ev", "hello"}});
     });
