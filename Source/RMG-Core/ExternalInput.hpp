@@ -30,4 +30,8 @@ void CoreApplySsb64HelperVideoSettings(void);
 void CoreNoteLocalButtons(uint32_t value);
 int CoreGetStartHeldMs(void);
 
+// Smash 64's current screen in the running match (22 is a VS match), -1 if
+// there is none.
+int CoreGetSsb64Scene(void);
+
 #endif // CORE_EXTERNALINPUT_HPP

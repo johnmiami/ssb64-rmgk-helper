@@ -12,10 +12,14 @@
 #include "Library.hpp"
 #include "Settings.hpp"
 #include "Directories.hpp"
+#include "m64p/api/m64p_debugger.h"
+#include "m64p/Api.hpp"
+#include "Emulation.hpp"
 
 #include <fstream>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include <atomic>
 #include <chrono>
@@ -56,10 +60,20 @@ CORE_EXPORT bool CoreGetExternalInput(int port, uint32_t& value)
 
 CORE_EXPORT void CoreApplySsb64HelperVideoSettings(void)
 {
-    CoreSettingsSetValue(std::string("Video-GLideN64"), std::string("ShowFPS"), false);
+    // No frame counter or other numbers over the match.
+    const std::string section = "Video-GLideN64";
+    CoreSettingsSetValue(section, std::string("ShowFPS"), false);
 
-    // GLideN64 here reads its own GLideN64.ini (GLideNUI) over that: its
-    // counters off there too, whatever an earlier run saved.
+    // GLideN64 here reads its own GLideN64.ini (GLideNUI) over that: the
+    // same there, whatever an earlier run saved.
+    const std::pair<const char*, const char*> wanted[] = {
+        { "onScreenDisplay\\showFPS=", "0" },
+        { "onScreenDisplay\\showVIS=", "0" },
+        { "onScreenDisplay\\showPercent=", "0" },
+        { "onScreenDisplay\\showInternalResolution=", "0" },
+        { "onScreenDisplay\\showRenderingResolution=", "0" },
+        { "onScreenDisplay\\showStatistics=", "0" },
+    };
     const std::filesystem::path ini = CoreGetUserConfigDirectory() / "GLideN64.ini";
     std::ifstream in(ini);
     if (!in)
@@ -69,14 +83,12 @@ CORE_EXPORT void CoreApplySsb64HelperVideoSettings(void)
     bool changed = false;
     while (std::getline(in, line))
     {
-        for (const char* key : { "onScreenDisplay\\showFPS=", "onScreenDisplay\\showVIS=", "onScreenDisplay\\showPercent=",
-                                 "onScreenDisplay\\showInternalResolution=", "onScreenDisplay\\showRenderingResolution=",
-                                 "onScreenDisplay\\showStatistics=" })
+        for (const auto& [key, value] : wanted)
         {
             const std::string k(key);
-            if (line.rfind(k, 0) == 0 && line != k + "0")
+            if (line.rfind(k, 0) == 0 && line != k + value)
             {
-                line = k + "0";
+                line = k + value;
                 changed = true;
             }
         }
@@ -116,4 +128,21 @@ CORE_EXPORT int CoreGetStartHeldMs(void)
     if (now - l_StartSeen.load() > 200)
         return 0;
     return static_cast<int>(now - l_StartSince.load());
+}
+
+// Smash 64's current screen (gSCManagerSceneData.scene_curr, 0x800A4AD0 in
+// the US game, and in Smash Remix, which is built on it); -1 without a game.
+CORE_EXPORT int CoreGetSsb64Scene(void)
+{
+    using get_pointer_t = void* (*)(m64p_dbg_memptr_type);
+    static get_pointer_t getPointer = nullptr;
+    if (getPointer == nullptr && m64p::Core.IsHooked())
+        getPointer = reinterpret_cast<get_pointer_t>(CoreGetLibrarySymbol(m64p::Core.GetHandle(), "DebugMemGetPointer"));
+    if (getPointer == nullptr || !CoreIsEmulationRunning())
+        return -1;
+    const uint8_t* rdram = static_cast<const uint8_t*>(getPointer(M64P_DBG_PTR_RDRAM));
+    if (rdram == nullptr)
+        return -1;
+    // RDRAM is kept in 32-bit words, so each byte sits at its address ^ 3.
+    return rdram[0x000A4AD0u ^ 3u];
 }

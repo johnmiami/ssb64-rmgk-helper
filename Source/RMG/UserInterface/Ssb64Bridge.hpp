@@ -69,6 +69,7 @@ class Ssb64Bridge : public QObject
     void tryStartLobby();
     void showMatchWindow();
     void hideMatchWindow();
+    void cropPicture();
     void followGameWindow();
 
     MainWindow* m_window;
@@ -84,6 +85,7 @@ class Ssb64Bridge : public QObject
     QRect m_placed;
     QTimer m_follow;
     bool m_leftByStart = false;
+    int m_scene = -2;
 };
 } // namespace UserInterface
 

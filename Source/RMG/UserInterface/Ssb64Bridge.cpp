@@ -157,6 +157,10 @@ Ssb64Bridge::Ssb64Bridge(MainWindow* window, quint16 port) : QObject(window), m_
 
 bool Ssb64Bridge::eventFilter(QObject* watched, QEvent* event)
 {
+    /* The picture's place, again after each layout of RMG-K's widgets. */
+    if (watched == m_window->ui_Widgets && (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest))
+        QTimer::singleShot(0, this, &Ssb64Bridge::cropPicture);
+
     if (event->type() == QEvent::Show)
     {
         if (QMessageBox* box = qobject_cast<QMessageBox*>(watched))
@@ -350,13 +354,23 @@ void Ssb64Bridge::handle(const QJsonObject& cmd)
 
 void Ssb64Bridge::showMatchWindow()
 {
-    m_window->setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    /* Not on top of everything: owned by the game window (below), it sits
+     * just over the game and goes behind any window put over the game. */
+    m_window->setWindowFlags(Qt::FramelessWindowHint | Qt::Tool);
+    /* Only the picture: no menu, toolbar or status bar around it. */
+    m_window->ui_ShowMenubar = false;
+    m_window->ui_ShowToolbar = false;
+    m_window->ui_ShowStatusbar = false;
+    m_window->menuBar()->hide();
+    m_window->toolBar->hide();
+    m_window->statusBar()->hide();
     if (m_gameRect.isValid())
         m_window->setGeometry(m_gameRect);
     m_window->show();
     m_window->raise();
     m_window->activateWindow();
     followGameWindow();
+    cropPicture();
     if (!m_follow.isActive())
     {
         m_follow.setInterval(200);
@@ -370,6 +384,15 @@ void Ssb64Bridge::showMatchWindow()
  * game window if that moves. */
 void Ssb64Bridge::followGameWindow()
 {
+    /* The match's screen, for the game (its C-Stick Smash and D-Pad Jump
+     * work in matches only, as in its own). */
+    const int scene = CoreGetSsb64Scene();
+    if (scene != m_scene)
+    {
+        m_scene = scene;
+        send({{"ev", "scene"}, {"v", scene}});
+    }
+
     /* Start held 3 seconds (keyboard or controller): out of the match and
      * the room, back to the game. A short press still pauses. */
     if (!m_leftByStart && CoreGetStartHeldMs() >= 3000)
@@ -395,18 +418,46 @@ void Ssb64Bridge::followGameWindow()
     RECT own;
     const HWND self = reinterpret_cast<HWND>(m_window->winId());
     if (want == m_placed && GetWindowRect(self, &own) &&
-        QRect(own.left, own.top, own.right - own.left, own.bottom - own.top) == want)
+        QRect(own.left, own.top, own.right - own.left, own.bottom - own.top) == want &&
+        reinterpret_cast<HWND>(GetWindowLongPtrW(self, GWLP_HWNDPARENT)) == game)
         return;
     m_placed = want;
-    SetWindowPos(reinterpret_cast<HWND>(m_window->winId()), HWND_TOPMOST, want.x(), want.y(), want.width(), want.height(),
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    /* Owned by the game window: always just above it, never above other
+     * programs' windows; hidden with it when it's minimized. */
+    if (reinterpret_cast<HWND>(GetWindowLongPtrW(self, GWLP_HWNDPARENT)) != game)
+        SetWindowLongPtrW(self, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(game));
+    SetWindowPos(self, HWND_TOP, want.x(), want.y(), want.width(), want.height(), SWP_NOACTIVATE | SWP_SHOWWINDOW);
 #endif
+}
+
+/* Smash 64 draws a black border 10 of its 320x240 pixels wide on every
+ * edge of its picture (the game's own matches leave it out). The picture
+ * widget is made that much bigger than the window, centered, so the border
+ * falls outside it and the match fills the window's height (the sides are
+ * black either way). The game's emulation is untouched. */
+void Ssb64Bridge::cropPicture()
+{
+    QStackedWidget* area = m_window->ui_Widgets;
+    QWidget* picture = area->currentWidget();
+    if (picture == nullptr || picture == m_window->ui_Widget_RomBrowser)
+        return;
+    const QSize size = area->size();
+    if (size.isEmpty())
+        return;
+    // Height-limited 4:3 picture: 240 rows shown in 220; else 320 in 300.
+    const double scale = (size.width() * 3 >= size.height() * 4) ? 240.0 / 220.0 : 320.0 / 300.0;
+    const int w = static_cast<int>(size.width() * scale + 0.5);
+    const int h = static_cast<int>(size.height() * scale + 0.5);
+    const QRect want((size.width() - w) / 2, (size.height() - h) / 2, w, h);
+    if (picture->geometry() != want)
+        picture->setGeometry(want);
 }
 
 void Ssb64Bridge::hideMatchWindow()
 {
     m_follow.stop();
     m_placed = QRect();
+    m_scene = -2;
     m_window->hide();
 #ifdef _WIN32
     /* Back to the game: this program is in front, so it may hand that on. */
