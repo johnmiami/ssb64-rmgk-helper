@@ -269,6 +269,14 @@ bool Ssb64Bridge::ensureLobby()
         send({{"ev", "room"}, {"data", state}});
     });
     connect(client, &LobbyClient::roomLeft, this, [this](QString reason) {
+        /* Out of the room: no match goes on (one may have begun as the
+         * player left). */
+        if (CoreIsEmulationRunning())
+        {
+            bridgeLog("left the room with a match running: closing it");
+            m_window->rollbackLobbyDialog->bridgeCloseMatch();
+        }
+        hideMatchWindow();
         if (m_leftByStart)
             reason = "start_held";
         m_leftByStart = false;
@@ -529,6 +537,17 @@ void Ssb64Bridge::hideMatchWindow()
 
 void Ssb64Bridge::notifyEmulationStarted()
 {
+    /* A match the lobby began as the player was leaving (MATCH_BEGIN already
+     * on its way): out of the room, it has nobody to play, so it's closed
+     * and never shown over the game. */
+    if (m_window->rollbackLobbyDialog != nullptr && !m_window->rollbackLobbyDialog->bridgeInRoom())
+    {
+        bridgeLog("a match started after leaving the room: closing it");
+        m_window->rollbackLobbyDialog->bridgeCloseMatch();
+        hideMatchWindow();
+        send({{"ev", "match"}, {"state", "finished"}});
+        return;
+    }
     showMatchWindow();
     send({{"ev", "match"}, {"state", "started"}});
 }

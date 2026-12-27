@@ -132,6 +132,8 @@ public:
     void bridgeCreate(const QString& name, const QString& romName, const QString& romMd5, int maxPlayers);
     bool bridgeStart();
     bool bridgeCanStart(QString* why) const;
+    bool bridgeInRoom() const { return m_currentRoomId != 0; }
+    void bridgeCloseMatch() { emit closeMatchRequested(); }
     // MainWindow's Settings action: the account menu's follows it.
     void setSettingsAction(const QAction* action) { m_settingsAction = action; }
     // Its Input Settings action: the gear under Add local player follows it.
