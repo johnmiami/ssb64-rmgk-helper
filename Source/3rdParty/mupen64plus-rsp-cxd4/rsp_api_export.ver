@@ -1,0 +1,10 @@
+{ global:
+PluginStartup;
+PluginShutdown;
+PluginGetVersion;
+RomOpen;
+DoRspCycles;
+InitiateRSP;
+RomClosed;
+RmgkSetExtraRam;
+local: *; };

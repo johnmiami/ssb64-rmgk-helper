@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/ingydotnet/git-subrepo#readme
+;
+[subrepo]
+	remote = git@github.com:/ocornut/imgui.git
+	branch = v1.92.9b
+	commit = f1cc2ae15e53a861a874c3034aae6798fde194ab
+	parent = 8af164a7e9ce70feb91e04bd7dd0043edac158ab
+	method = merge
+	cmdver = 0.4.6

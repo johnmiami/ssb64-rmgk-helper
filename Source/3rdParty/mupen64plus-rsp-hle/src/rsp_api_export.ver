@@ -1,0 +1,16 @@
+{ global:
+PluginStartup;
+PluginShutdown;
+PluginGetVersion;
+DoRspCycles;
+InitiateRSP;
+RomClosed;
+RmgkSetGameVolumes;
+RmgkGetGameSamples;
+RmgkDropGameSamples;
+RmgkGameSamplesStateSaved;
+RmgkGameSamplesStateLoaded;
+RmgkHleStateSize;
+RmgkHleStateSave;
+RmgkHleStateLoad;
+local: *; };
