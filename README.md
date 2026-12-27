@@ -12,8 +12,10 @@ GekkoNet rollback) is RMG-K's own code, unchanged.
 
 ## What's changed from RMG-K
 
-The first commit is RMG-K exactly as published (Jay-Day/RMG-K commit
-`3049fc46`). The second holds every change:
+The first commit is RMG-K as published (Jay-Day/RMG-K commit `3049fc46`),
+except for nine files RMG-K tracks that a `.gitignore` inside its tree kept
+out of that commit; the third commit adds them, unchanged. With those, the
+code is RMG-K's exactly, and the second commit holds every change:
 
 - `Source/RMG/UserInterface/Ssb64Bridge.{hpp,cpp}` (new): the bridge. It
   connects to SSB64 Online on 127.0.0.1, speaks one JSON object per line
